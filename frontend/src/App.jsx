@@ -6,6 +6,7 @@ import AccountPage from "./pages/AccountPage.jsx";
 import AdminPage from "./pages/AdminPage.jsx";
 import AlertsPage from "./pages/AlertsPage.jsx";
 import CurrentWeatherPage from "./pages/CurrentWeatherPage.jsx";
+import LandingPage from "./pages/LandingPage.jsx";
 import LocationPage from "./pages/LocationPage.jsx";
 import LocationsPage from "./pages/LocationsPage.jsx";
 import MapPage from "./pages/MapPage.jsx";
@@ -16,8 +17,9 @@ export default function App() {
     <BrowserRouter>
       <AppProvider>
         <Routes>
+          <Route index element={<LandingPage />} />
           <Route element={<Layout />}>
-            <Route index element={<MapPage />} />
+            <Route path="map" element={<MapPage />} />
             <Route path="weather" element={<CurrentWeatherPage />} />
             <Route path="locations" element={<LocationsPage />} />
             <Route path="locations/:name" element={<LocationPage />} />

@@ -5,7 +5,7 @@ export default function NotFoundPage({ title = "Page not found" }) {
     <section className="card prompt">
       <h1>{title}</h1>
       <p>
-        <Link className="link" to="/">
+        <Link className="link" to="/map">
           Go to the map
         </Link>
       </p>

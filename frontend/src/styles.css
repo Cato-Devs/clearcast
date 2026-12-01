@@ -1240,3 +1240,59 @@ main,
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ---------- Landing page ---------- */
+
+.landing {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+  background: linear-gradient(160deg, #0b2545 0%, #13315c 45%, #1d4e89 80%, #3e92cc 130%);
+}
+
+.landing-card {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  max-width: 440px;
+  gap: 14px;
+  padding: 40px 32px 32px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+  text-align: center;
+}
+
+.landing-title {
+  margin: 0;
+  font-size: 2.4rem;
+}
+
+.landing-tagline {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 1.05rem;
+}
+
+.landing-actions {
+  display: grid;
+  width: 100%;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.landing-button {
+  padding: 12px 16px;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.landing-guest {
+  margin-top: 4px;
+}
+
+.landing-wait {
+  padding: 40px;
+  text-align: center;
+}

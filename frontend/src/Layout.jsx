@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useApp } from "./AppContext.jsx";
 import AuthDialog from "./AuthDialog.jsx";
 import { formatEat } from "./weather.js";
 
 function AccountMenu() {
   const { auth } = useApp();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const menu = useRef(null);
 
@@ -38,6 +39,7 @@ function AccountMenu() {
             onClick={() => {
               setOpen(false);
               auth.logout();
+              navigate("/");
             }}
           >
             Log out
@@ -78,7 +80,7 @@ export default function Layout() {
   useEffect(() => setMenuOpen(false), [pathname]);
 
   const links = [
-    { to: "/", label: "Map" },
+    { to: "/map", label: "Map" },
     { to: "/weather", label: "Current weather" },
     { to: "/locations", label: "Locations" },
     { to: "/alerts", label: "My Alerts" },
@@ -105,7 +107,7 @@ export default function Layout() {
 
         <nav id="main-menu" aria-label="Main" className={menuOpen ? "open" : undefined}>
           {links.map((link) => (
-            <NavLink key={link.to} to={link.to} end={link.to === "/"}>
+            <NavLink key={link.to} to={link.to}>
               {link.label}
             </NavLink>
           ))}
