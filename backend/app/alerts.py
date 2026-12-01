@@ -190,7 +190,7 @@ def outlook_text(predictions):
             when = " in the next 24 hours" if event == "flood_risk" else ""
             sentences.append(f"{EVENT_LABEL[event]}: {BAND_LABEL[predictions[event].band]}{when}.")
     six_hours = predictions["heavy_rain"]
-    sentences.append(f"Predictions cover {eat_text(six_hours.valid_from)} to {eat_text(six_hours.valid_to)} EAT.")
+    sentences.append(f"Predictions cover {eat_range(six_hours.valid_from, six_hours.valid_to)} EAT.")
     return " ".join(sentences)
 
 
@@ -203,6 +203,40 @@ def daily_is_due(subscription, local_now):
     return subscription.last_sent_date != local_now.date() and 0 <= late_by <= DAILY_CATCH_UP_MINUTES
 
 
+def eat_range(start, end):
+    """For example "Tue 1 Dec, 10:00 am to 4:00 pm", with the date once if it's the same day."""
+    end_text = eat_text(end)
+    if start.astimezone(EAT).date() == end.astimezone(EAT).date():
+        end_text = end_text.split(", ", 1)[1]
+    return f"{eat_text(start)} to {end_text}"
+
+
+def daily_event_notification(session, subscription, predictions):
+    """The daily check for one chosen event. None when it's below the level the user asked for."""
+    prediction = predictions.get(subscription.event)
+    if prediction is None:
+        return add_notification(
+            session,
+            subscription,
+            f"{subscription.location} daily check: no recent data",
+            f"ClearCast has no recent prediction for {EVENT_LABEL[subscription.event].lower()} here, so it can't say what to expect.",
+        )
+    rank = BAND_RANK[prediction.band]
+    if subscription.min_band != "any" and rank < BAND_RANK[subscription.min_band]:
+        return None
+    event = EVENT_LABEL[subscription.event]
+    band = BAND_LABEL[prediction.band]
+    verb = "are" if event.endswith("skies") else "is"
+    hours = 24 if subscription.event == "flood_risk" else 6
+    body = (
+        f"{event} {verb} {band} in {subscription.location} over the next {hours} hours "
+        f"({eat_range(prediction.valid_from, prediction.valid_to)} EAT)."
+    )
+    if rank >= LIKELY:
+        body += " Check ClearCast for updates before you head out."
+    return add_notification(session, subscription, f"{subscription.location} daily check: {event.lower()} {band}", body)
+
+
 def daily_notification(session, subscription, now):
     predictions = current_predictions(session, subscription.location, now)
     if predictions is None:
@@ -213,6 +247,8 @@ def daily_notification(session, subscription, now):
             f"{subscription.location} daily check: no recent data",
             "ClearCast has no recent predictions for this location, so it can't say what to expect.",
         )
+    if subscription.event:
+        return daily_event_notification(session, subscription, predictions)
     return add_notification(
         session,
         subscription,
@@ -291,7 +327,9 @@ def process_scheduled_alerts(now=None):
         for subscription in subscriptions:
             if subscription.kind == "daily":
                 if daily_is_due(subscription, local_now):
-                    created.append(daily_notification(session, subscription, now))
+                    notification = daily_notification(session, subscription, now)
+                    if notification:  # None: the chosen event is below the level asked for today
+                        created.append(notification)
                     subscription.last_sent_date = local_now.date()
             else:
                 notification = process_trip(session, subscription, now)

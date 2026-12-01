@@ -27,8 +27,9 @@ class SubscriptionRequest(BaseModel):
     kind: Literal["always", "daily", "trip"]
     location: str
     email: bool = False
-    event: str | None = None  # always
-    min_band: Literal["likely", "very_likely"] = "likely"  # always
+    event: str | None = None  # always (required) and daily (optional: one event instead of a summary)
+    # always: likely or very_likely. daily with an event: also "any", to hear about it every day
+    min_band: Literal["any", "likely", "very_likely"] = "likely"
     time_of_day: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")  # daily: East Africa Time
     trip_at: datetime | None = None  # trip
 
@@ -57,7 +58,7 @@ def subscription_data(subscription, now):
         data |= {"event": subscription.event, "min_band": subscription.min_band}
     elif subscription.kind == "daily":
         hours, minutes = divmod(subscription.minutes_eat, 60)
-        data |= {"time_of_day": f"{hours:02d}:{minutes:02d}"}
+        data |= {"time_of_day": f"{hours:02d}:{minutes:02d}", "event": subscription.event, "min_band": subscription.min_band}
     else:
         data |= {
             "trip_at": utc_text(subscription.trip_at),
@@ -86,6 +87,8 @@ def new_subscription(request, user, session, now):
     if request.kind == "always":
         if request.event not in EVENT_LABEL:
             raise HTTPException(status_code=422, detail="Choose a weather event.")
+        if request.min_band == "any":
+            raise HTTPException(status_code=422, detail="Always-on alerts need 'Likely or above' or 'Very likely only'.")
         if session.scalar(existing.where(Subscription.event == request.event)):
             raise HTTPException(status_code=409, detail="You already have this alert.")
         subscription.event = request.event
@@ -96,9 +99,15 @@ def new_subscription(request, user, session, now):
         if not request.time_of_day:
             raise HTTPException(status_code=422, detail="Choose a time.")
         minutes = parse_minutes(request.time_of_day)
-        if session.scalar(existing.where(Subscription.minutes_eat == minutes)):
+        if request.event is not None and request.event not in EVENT_LABEL:
+            raise HTTPException(status_code=422, detail="Choose a weather event.")
+        same_event = Subscription.event == request.event if request.event else Subscription.event.is_(None)
+        if session.scalar(existing.where(Subscription.minutes_eat == minutes, same_event)):
             raise HTTPException(status_code=409, detail="You already have this daily check.")
         subscription.minutes_eat = minutes
+        # One event, sent when it reaches min_band ("any" = every day); without one, a summary of all
+        subscription.event = request.event
+        subscription.min_band = request.min_band if request.event else "likely"
         # Set after today's time has passed: the first one is tomorrow, not straight away
         local_now = now.astimezone(EAT)
         if local_now.hour * 60 + local_now.minute >= minutes:

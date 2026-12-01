@@ -7,10 +7,11 @@ import { EVENTS, formatEat } from "../weather.js";
 
 const KINDS = [
   { id: "always", label: "Always-on alert", help: "Tells you whenever an event becomes likely at a location." },
-  { id: "daily", label: "Daily check", help: "Sends a summary of the next 6 hours at a set time each day, even if all is clear." },
+  { id: "daily", label: "Daily check", help: "At a set time each day: the outlook for one weather event, or a summary of all of them." },
   { id: "trip", label: "Trip check", help: "Checks one place and time, then tells you again if the outlook gets worse." },
 ];
 const BAND_LABEL = { likely: "Likely or above", very_likely: "Very likely only" };
+const DAILY_BAND_LABEL = { any: "Any likelihood (every day)", ...BAND_LABEL };
 
 function errorText(error) {
   return typeof error.detail === "string" ? error.detail : "Check the form and try again.";
@@ -29,6 +30,8 @@ function NewAlertForm({ onCreated, emailEnabled, smsEnabled }) {
   const [eventId, setEventId] = useState(event);
   const [minBand, setMinBand] = useState("likely");
   const [time, setTime] = useState("06:30");
+  const [dailyEvent, setDailyEvent] = useState("");
+  const [dailyBand, setDailyBand] = useState("any");
   const [trip, setTrip] = useState("");
   const [email, setEmail] = useState(false);
   const [error, setError] = useState(null);
@@ -42,7 +45,10 @@ function NewAlertForm({ onCreated, emailEnabled, smsEnabled }) {
     setSaved(null);
     const body = { kind, location, email: email && emailEnabled && Boolean(auth.user.email) };
     if (kind === "always") Object.assign(body, { event: eventId, min_band: minBand });
-    if (kind === "daily") body.time_of_day = time;
+    if (kind === "daily") {
+      body.time_of_day = time;
+      if (dailyEvent) Object.assign(body, { event: dailyEvent, min_band: dailyBand });
+    }
     // The form is in East Africa Time, wherever the browser is
     if (kind === "trip") body.trip_at = `${trip}:00+03:00`;
     try {
@@ -106,10 +112,40 @@ function NewAlertForm({ onCreated, emailEnabled, smsEnabled }) {
         )}
 
         {kind === "daily" && (
-          <label>
-            Time (East Africa Time)
-            <input type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
-          </label>
+          <>
+            <label>
+              Weather event
+              <select value={dailyEvent} onChange={(e) => setDailyEvent(e.target.value)}>
+                <option value="">All events (summary)</option>
+                {EVENTS.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {dailyEvent && (
+              <label>
+                Alert me at
+                <select value={dailyBand} onChange={(e) => setDailyBand(e.target.value)}>
+                  {Object.entries(DAILY_BAND_LABEL).map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <small>
+                  {dailyBand === "any"
+                    ? "You get a message every day saying how likely it is."
+                    : "You only get a message on days it reaches this level."}
+                </small>
+              </label>
+            )}
+            <label>
+              Time (East Africa Time)
+              <input type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
+            </label>
+          </>
         )}
 
         {kind === "trip" && (
@@ -130,7 +166,9 @@ function NewAlertForm({ onCreated, emailEnabled, smsEnabled }) {
         )}
 
         <p className="hint">
-          {!auth.user.phone ? (
+          {!auth.user.phone && auth.user.email ? (
+            `Every alert appears here and is sent by email to ${auth.user.email}.`
+          ) : !auth.user.phone ? (
             <>
               Add your mobile number on the <Link to="/account">Account page</Link> to get alerts by SMS. Until then
               they appear here in the app.
@@ -142,6 +180,7 @@ function NewAlertForm({ onCreated, emailEnabled, smsEnabled }) {
           )}
         </p>
 
+        {auth.user.phone && (
         <label className="checkbox">
           <input
             type="checkbox"
@@ -158,6 +197,7 @@ function NewAlertForm({ onCreated, emailEnabled, smsEnabled }) {
             )}
           </span>
         </label>
+        )}
 
         {error && (
           <p className="form-error" role="alert">
@@ -182,7 +222,13 @@ export function describe(subscription) {
     const event = EVENTS.find((e) => e.id === subscription.event).label;
     return `${event} in ${subscription.location}: ${BAND_LABEL[subscription.min_band].toLowerCase()}`;
   }
-  if (subscription.kind === "daily") return `${subscription.location}, every day at ${subscription.time_of_day} EAT`;
+  if (subscription.kind === "daily") {
+    const every = `every day at ${subscription.time_of_day} EAT`;
+    if (!subscription.event) return `${subscription.location}, ${every}`;
+    const event = EVENTS.find((e) => e.id === subscription.event).label;
+    const level = subscription.min_band === "any" ? "" : `, ${BAND_LABEL[subscription.min_band].toLowerCase()}`;
+    return `${event} in ${subscription.location}, ${every}${level}`;
+  }
   return `${subscription.location}, ${formatEat(subscription.trip_at)} EAT`;
 }
 
