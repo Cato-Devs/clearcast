@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { GeoJSON, MapContainer, TileLayer, Tooltip } from "react-leaflet";
 import { Link } from "react-router";
 import { useApp } from "../AppContext.jsx";
-import { compass, displayBand, EVENTS, formatEat, isCurrent, kmh, SOURCE_LABEL } from "../weather.js";
+import { compass, displayBand, EVENTS, formatEat, isCurrent, kmh, liveSources, SOURCE_LABEL } from "../weather.js";
 
 const round = (value, places = 0) => Number(value.toFixed(places)).toLocaleString("en-KE");
 
@@ -173,11 +173,13 @@ function Outlook({ run }) {
   );
 }
 
-function Hero({ name, row, run }) {
+/** The weather now for one place. Also used on each location's page, with its own heading and link. */
+export function Hero({ name, row, run, heading = name, link }) {
+  const target = link ?? { to: `/locations/${encodeURIComponent(name)}`, text: "Predictions →" };
   if (!row || !isCurrent(row)) {
     return (
       <section className="card wx-hero" aria-live="polite">
-        <h2 className="wx-hero-name">{name}</h2>
+        <h2 className="wx-hero-name">{heading}</h2>
         <p className="hint">No recent data</p>
       </section>
     );
@@ -203,11 +205,12 @@ function Hero({ name, row, run }) {
     <section className="card wx-hero" aria-live="polite">
       <div className="wx-hero-head">
         <div>
-          <h2 className="wx-hero-name">{name}</h2>
+          <h2 className="wx-hero-name">{heading}</h2>
           <p className="wx-hero-time">{formatEat(row.observed_at ?? row.issued_at)}</p>
+          <p className="wx-hero-time">{liveSources(row)}</p>
         </div>
-        <Link className="link" to={`/locations/${encodeURIComponent(name)}`}>
-          Predictions →
+        <Link className="link" to={target.to}>
+          {target.text}
         </Link>
       </div>
       <div className="wx-hero-main">

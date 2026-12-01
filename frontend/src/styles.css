@@ -1216,3 +1216,27 @@ main,
   border-color: #f6b73c;
   background: rgba(246, 183, 60, 0.18);
 }
+
+/* Location page: predictions on the left, the weather now on the right */
+.location-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
+  align-items: start;
+  gap: 14px;
+}
+
+@media (max-width: 900px) {
+  .location-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .location-layout .wx-hero {
+    order: -1;
+  }
+}
+
+@media (max-width: 480px) {
+  .wx-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
