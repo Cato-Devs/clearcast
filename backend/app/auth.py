@@ -33,7 +33,7 @@ UNKNOWN_USER_HASH = hasher.hash("no account has this password")
 class RegisterRequest(BaseModel):
     """Public sign-up. There is deliberately no is_admin field: extra fields are ignored."""
 
-    phone: str = Field(max_length=32)
+    phone: str | None = Field(default=None, max_length=32)
     email: EmailStr | None = None
     password: str = Field(min_length=8, max_length=128)
     home_location: str | None = None
@@ -49,7 +49,11 @@ class HomeRequest(BaseModel):
 
 
 class CodeRequest(BaseModel):
-    phone: str = Field(max_length=32)
+    """`to` is where the code was sent: the phone number, or the email for email-only sign-ups.
+    `phone` alone is still accepted, as before."""
+
+    to: str | None = Field(default=None, max_length=254)
+    phone: str | None = Field(default=None, max_length=32)
     code: str = Field(max_length=12)
 
 
@@ -197,28 +201,35 @@ def client_address(request):
 
 @router.post("/auth/register", status_code=202)
 def register(body: RegisterRequest, request: Request):
-    """Sign-up, step 1: check the details and text a one-time code to the phone number.
-    Nothing is saved as an account until the code is confirmed in step 2."""
+    """Sign-up, step 1: check the details and send a one-time code.
+    A phone number, an email, or both. The code goes by SMS to the phone number, or by email when
+    there is no phone number. Nothing is saved as an account until the code is confirmed in step 2."""
     check_location(body.home_location)
-    phone = required_phone(body.phone)
+    phone = required_phone(body.phone) if body.phone and body.phone.strip() else None
     email = normalise_email(body.email)
+    if not phone and not email:
+        raise HTTPException(status_code=422, detail="Enter a mobile number, an email address, or both.")
     with SessionLocal() as session:
         check_contact_free(session, phone, email)
     details = {
+        "phone": phone,
         "email": email,
         "password_hash": hasher.hash(body.password),  # the password itself is never stored
         "home_location": body.home_location,
     }
-    send_code(f"otp-signup:{phone}", phone, client_address(request), details)
-    return {"phone": phone, "expires_in_seconds": CODE_TTL_SECONDS}
+    to, channel = (phone, "sms") if phone else (email, "email")
+    send_code(f"otp-signup:{to}", to, client_address(request), details, channel=channel)
+    return {"phone": phone, "to": to, "channel": channel, "expires_in_seconds": CODE_TTL_SECONDS}
 
 
 @router.post("/auth/register/verify", status_code=201)
 def verify_register(body: CodeRequest):
     """Sign-up, step 2: the right code creates the account and logs in.
     Every account made here is an ordinary user. Only seed_admin() makes the admin."""
-    phone = required_phone(body.phone)
-    details = check_code(f"otp-signup:{phone}", body.code)["payload"]
+    target = (body.to or body.phone or "").strip()
+    to = normalise_email(target) if "@" in target else required_phone(target)
+    details = check_code(f"otp-signup:{to}", body.code)["payload"]
+    phone = details.get("phone", to)  # codes sent before email sign-up existed carry no phone
     user = User(
         phone=phone,
         email=details["email"],
@@ -311,6 +322,8 @@ def update_email(body: EmailRequest, user: User = Depends(current_user)):
     if user.is_admin:
         raise HTTPException(status_code=409, detail="The admin email is set in the .env file.")
     email = normalise_email(body.email)
+    if not email and not user.phone:
+        raise HTTPException(status_code=409, detail="Your account needs an email or a phone number. Add a phone number first.")
     try:
         with SessionLocal.begin() as session:
             check_contact_free(session, None, email, user=user)

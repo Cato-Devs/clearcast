@@ -18,7 +18,7 @@ export default function AuthDialog({ mode, onModeChange, onClose, auth, nairobiN
   const [loginName, setLoginName] = useState("");
   const [password, setPassword] = useState("");
   const [home, setHome] = useState("");
-  const [codeFor, setCodeFor] = useState(null); // the phone number a sign-up code was sent to
+  const [codeFor, setCodeFor] = useState(null); // where a sign-up code was sent: { to, channel }
   const [code, setCode] = useState("");
   const [notice, setNotice] = useState(null);
   const [error, setError] = useState(null);
@@ -38,10 +38,11 @@ export default function AuthDialog({ mode, onModeChange, onClose, auth, nairobiN
   };
 
   const sendCode = async () => {
-    const sentTo = await auth.startRegister({ phone, email, password, homeLocation: home });
-    setCodeFor(sentTo);
+    if (!phone.trim() && !email.trim()) throw { status: 422, detail: "Enter a mobile number, an email address, or both." };
+    const sent = await auth.startRegister({ phone, email, password, homeLocation: home });
+    setCodeFor(sent);
     setCode("");
-    setNotice(`We sent a 6-digit code by SMS to ${sentTo}.`);
+    setNotice(`We sent a 6-digit code ${sent.channel === "email" ? "by email" : "by SMS"} to ${sent.to}.`);
   };
 
   const submit = async (e) => {
@@ -53,7 +54,7 @@ export default function AuthDialog({ mode, onModeChange, onClose, auth, nairobiN
         await auth.login(loginName, password);
         onClose();
       } else if (codeFor) {
-        await auth.verifyRegister(codeFor, code);
+        await auth.verifyRegister(codeFor.to, code);
         onClose();
       } else {
         await sendCode();
@@ -79,7 +80,7 @@ export default function AuthDialog({ mode, onModeChange, onClose, auth, nairobiN
     return (
       <dialog ref={dialog} className="auth-dialog" aria-labelledby="auth-title" onCancel={onClose}>
         <form onSubmit={submit}>
-          <h2 id="auth-title">Confirm your number</h2>
+          <h2 id="auth-title">{codeFor.channel === "email" ? "Confirm your email" : "Confirm your number"}</h2>
           {notice && <p role="status">{notice}</p>}
           <label>
             Code
@@ -113,7 +114,7 @@ export default function AuthDialog({ mode, onModeChange, onClose, auth, nairobiN
           </div>
 
           <p className="switch-mode">
-            No SMS?{" "}
+            {codeFor.channel === "email" ? "No email? Check your spam folder, or" : "No SMS?"}{" "}
             <button type="button" className="link" onClick={resend}>
               Send a new code
             </button>
@@ -136,18 +137,18 @@ export default function AuthDialog({ mode, onModeChange, onClose, auth, nairobiN
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel"
-                required
                 placeholder="0712 345 678"
                 aria-describedby="phone-hint"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />
               <small id="phone-hint">
-                We'll text you a code to confirm it. Your alerts are sent here, and you log in with it.
+                Enter a mobile number, an email, or both. We send a code to confirm it: by SMS to your
+                number, or by email if you leave the number empty. Alerts go to the same place.
               </small>
             </label>
             <label>
-              Email (optional)
+              Email
               <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </label>
           </>

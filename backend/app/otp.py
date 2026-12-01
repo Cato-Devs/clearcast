@@ -1,4 +1,4 @@
-"""One-time codes, sent by SMS, that prove someone has the phone number they entered.
+"""One-time codes, sent by SMS or email, that prove someone has the phone number or email they entered.
 
 A code is kept in Redis for CODE_TTL_SECONDS, only as a hash, together with what to do once it's
 confirmed (for sign-up: the new account's details, with the password already hashed).
@@ -8,12 +8,13 @@ import hmac
 import json
 import logging
 import secrets
+import smtplib
 
 import httpx
 import redis
 from fastapi import HTTPException
 
-from app.config import JWT_SECRET
+from app.config import JWT_SECRET, SMTP_HOST
 from app.realtime import client
 from app.sms import send_sms, sms_enabled
 
@@ -40,11 +41,12 @@ def limit_hit(key, limit, seconds):
     return count > limit
 
 
-def send_code(key, phone, address, payload):
-    """Send a new code to phone and remember payload until it's confirmed.
+def send_code(key, phone, address, payload, channel="sms"):
+    """Send a new code to phone (an email address when channel is "email") and remember payload
+    until it's confirmed.
 
-    If SMS isn't set up, the code is written to the backend log instead, so the system can still
-    be tried out locally (docker compose logs backend). It's never shown to the person asking.
+    If SMS or email isn't set up, the code is written to the backend log instead, so the system can
+    still be tried out locally (docker compose logs backend). It's never shown to the person asking.
     """
     try:
         if not client.set(f"otp-wait:{phone}", 1, ex=RESEND_WAIT_SECONDS, nx=True):
@@ -61,6 +63,9 @@ def send_code(key, phone, address, payload):
         raise HTTPException(status_code=503, detail="Couldn't send a code right now. Try again shortly.")
 
     text = f"Your ClearCast code is {code}. It expires in 10 minutes. Don't share it with anyone."
+    if channel == "email":
+        send_email_code(key, phone, code, text)
+        return
     if not sms_enabled():
         log.warning("SMS isn't set up, so the code for %s is written here instead: %s", phone, code)
         return
@@ -70,6 +75,20 @@ def send_code(key, phone, address, payload):
         log.warning("Could not send a one-time code to %s: %s", phone, e)
         client.delete(key)
         raise HTTPException(status_code=502, detail="Couldn't send the code by SMS. Check the number and try again.")
+
+
+def send_email_code(key, email, code, text):
+    if not SMTP_HOST:
+        log.warning("Email isn't set up, so the code for %s is written here instead: %s", email, code)
+        return
+    from app.alerts import send_email  # imported here to avoid a circular import at start-up
+
+    try:
+        send_email(email, "your sign-up code", text, footer=False)
+    except (OSError, smtplib.SMTPException) as e:
+        log.warning("Could not send a one-time code to %s: %s", email, e)
+        client.delete(key)
+        raise HTTPException(status_code=502, detail="Couldn't send the code by email. Check the address and try again.")
 
 
 def check_code(key, code):
@@ -90,4 +109,4 @@ def check_code(key, code):
     except redis.RedisError as e:
         log.warning("Could not check a one-time code: %s", e)
         raise HTTPException(status_code=503, detail="Couldn't check the code right now. Try again shortly.")
-    raise HTTPException(status_code=400, detail="That code isn't right. Check the SMS and try again.")
+    raise HTTPException(status_code=400, detail="That code isn't right. Check the message and try again.")

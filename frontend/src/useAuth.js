@@ -67,14 +67,15 @@ export function useAuth() {
 
   /** Sign-up, step 1: sends a code by SMS. Returns the number as the server stored it. */
   const startRegister = useCallback(async ({ phone, email, password, homeLocation }) => {
-    const body = { phone, email: email.trim() || null, password, home_location: homeLocation || null };
-    return (await api("/api/auth/register", { method: "POST", body })).phone;
+    const body = { phone: phone.trim() || null, email: email.trim() || null, password, home_location: homeLocation || null };
+    const sent = await api("/api/auth/register", { method: "POST", body });
+    return { to: sent.to ?? sent.phone, channel: sent.channel ?? "sms" };
   }, []);
 
   /** Sign-up, step 2: the right code creates the account and logs in. */
   const verifyRegister = useCallback(
-    async (phone, code) => {
-      finishLogin(await api("/api/auth/register/verify", { method: "POST", body: { phone, code } }));
+    async (to, code) => {
+      finishLogin(await api("/api/auth/register/verify", { method: "POST", body: { to, code } }));
     },
     [finishLogin],
   );

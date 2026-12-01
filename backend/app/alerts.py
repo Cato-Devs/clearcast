@@ -84,7 +84,8 @@ def recent_ranks(session, location, event, now):
 
 
 def add_notification(session, subscription, title, body):
-    """Every alert appears in the app and goes by SMS to the user's phone. Email is optional."""
+    """Every alert appears in the app and goes by SMS to the user's phone, or by email if the account
+    has no phone number. Email is optional for accounts with a phone number."""
     user = subscription.user
     notification = Notification(
         user_id=subscription.user_id,
@@ -94,7 +95,8 @@ def add_notification(session, subscription, title, body):
         title=title,
         body=body,
         created_at=utc_now(),
-        email_status="pending" if subscription.email and user.email else None,
+        # Accounts without a phone number get every alert by email; others only when they ask for it
+        email_status="pending" if user.email and (subscription.email or not user.phone) else None,
         sms_status="pending" if user.phone else None,
     )
     session.add(notification)
@@ -301,7 +303,7 @@ def process_scheduled_alerts(now=None):
 # ---------- Email ----------
 
 
-def send_email(to, subject, body):
+def send_email(to, subject, body, footer=True):
     with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as smtp:
         smtp.ehlo()
         if smtp.has_extn("starttls"):
@@ -316,7 +318,7 @@ def send_email(to, subject, body):
         message["From"] = SMTP_FROM
         message["To"] = to
         message["Subject"] = f"ClearCast: {subject}"
-        message.set_content(f"{body}\n\nManage your alerts on the My Alerts page in ClearCast.")
+        message.set_content(f"{body}\n\nManage your alerts on the My Alerts page in ClearCast." if footer else body)
         smtp.send_message(message)
 
 
